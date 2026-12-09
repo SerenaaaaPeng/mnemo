@@ -1,4 +1,19 @@
-# Agent 工作台（MVP）
+# Agent 工作台
+
+一个可自建的全栈 AI Agent 应用：上传文档 → 混合检索 → 自动写代码执行出图 → 流式返回，带引用、断点续跑和可复现评测。
+
+**技术栈**：React 19 + TypeScript + Vite ｜ Node（Fastify）BFF ｜ Python（FastAPI）Agent ｜ SQLite ｜ BGE / E5 embedding
+
+**关键指标**
+
+| 指标 | 结果 |
+|---|---|
+| Agent Benchmark（12 任务，3 轮） | 12/12，平均 2.2 s，P95 3.0 s，约 2.5k tokens/任务 |
+| 检索评测（NFCorpus 323 条 test） | Hit@5 **66.56%**（多语言模型 + 混合检索） |
+| 测试 | 47 个 pytest + 4 个 Playwright E2E |
+| 可靠性 | 5 个崩溃窗口全部可续跑，工具不重复执行 |
+
+![Agent 工作台界面](docs/screenshot.png)
 
 三层架构：浏览器只认识 BFF，BFF 负责鉴权和归属校验，Python 服务只负责 Agent 执行。
 

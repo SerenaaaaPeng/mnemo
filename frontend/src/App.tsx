@@ -417,14 +417,16 @@ function EventRow({ ev, runId, token }: { ev: RunEvent; runId: string; token: st
           {ev.mode && <em>（{ev.mode === 'mock' ? '模拟模式' : ev.model}）</em>}
         </div>
       )
-    case 'tool_call':
+    case 'tool_call': {
+      const argsText = JSON.stringify(ev.args)
       return (
         <div className="row tool">
           <span className="tag">调用工具</span>
           <strong>{ev.name}</strong>
-          <code>{JSON.stringify(ev.args)}</code>
+          <code>{argsText.length > 140 ? `${argsText.slice(0, 140)}…` : argsText}</code>
         </div>
       )
+    }
     case 'tool_result': {
       let py: PyResult | null = null
       if (ev.name === 'run_python') {
