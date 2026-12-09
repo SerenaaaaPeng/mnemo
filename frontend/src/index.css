@@ -1,0 +1,6 @@
+/* 基础重置，其余样式在 App.css */
+html,
+body,
+#root {
+  height: 100%;
+}

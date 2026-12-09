@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/.env
+backend/data/
+
+# Node
+node_modules/
+frontend/dist/
+bff/dist/
+bff/data/
+bff/.env
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+
+# 系统
+.DS_Store
+Thumbs.db
