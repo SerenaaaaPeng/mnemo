@@ -62,10 +62,10 @@ Description=Agent backend
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/agent-mvp/backend
-ExecStart=/opt/agent-mvp/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+WorkingDirectory=/opt/mnemo/backend
+ExecStart=/opt/mnemo/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 Restart=always
-Environment=HF_HOME=/opt/agent-mvp/data/hf
+Environment=HF_HOME=/opt/mnemo/data/hf
 
 [Install]
 WantedBy=multi-user.target
@@ -81,7 +81,7 @@ server {
     server_name your.domain.com;
 
     location / {
-        root /opt/agent-mvp/frontend/dist;
+        root /opt/mnemo/frontend/dist;
         try_files $uri /index.html;
     }
 

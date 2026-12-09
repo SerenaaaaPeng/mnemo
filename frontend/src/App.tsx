@@ -225,8 +225,8 @@ export default function App() {
     <div className="page">
       <header className="header">
         <div>
-          <h1>Agent 工作台</h1>
-          <p className="sub">输入任务 → 看 Agent 调工具 → 流式输出结果</p>
+          <h1>墨记 Mnemo</h1>
+          <p className="sub">检索文档 · 执行代码 · 记住你</p>
         </div>
         <div className="header-right">
           <span className={`badge ${mode}`}>
@@ -366,7 +366,7 @@ function AuthPage({ onAuth }: { onAuth: (token: string, user: User) => void }) {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
-        <h1>Agent 工作台</h1>
+        <h1>墨记 Mnemo</h1>
         <p className="sub">{isRegister ? '创建一个账号' : '登录后开始使用'}</p>
         <input
           type="email"

@@ -1,12 +1,12 @@
 {
-  "name": "agent-cli",
+  "name": "mnemo-cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "bin": {
-    "agent": "agent.mjs"
+    "mnemo": "mnemo.mjs"
   },
   "scripts": {
-    "start": "node agent.mjs"
+    "start": "node mnemo.mjs"
   }
 }

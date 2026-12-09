@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Agent CLI：登录、提问（流式）、上传文档、查看历史。
+// 墨记 Mnemo CLI：登录、提问（流式）、上传文档、查看历史。
 // 无第三方依赖，只用 Node 内置的 fetch / FormData / fs。
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, basename, join } from 'node:path'
 
-const DEFAULT_BASE = process.env.AGENT_API || 'http://127.0.0.1:8080'
+const DEFAULT_BASE = process.env.MNEMO_API || process.env.AGENT_API || 'http://127.0.0.1:8080'
 const CONFIG_PATH =
-  process.env.AGENT_CLI_CONFIG || join(homedir(), '.agent-mvp.json')
+  process.env.MNEMO_CONFIG || join(homedir(), '.mnemo.json')
 
 const dim = (s) => `\x1b[2m${s}\x1b[0m`
 const cyan = (s) => `\x1b[36m${s}\x1b[0m`
@@ -54,7 +54,7 @@ async function api(config, path, options = {}) {
 
 async function loginOrRegister(config, action, email, password) {
   if (!email || !password) {
-    throw new Error(`用法：agent ${action} <email> <password>`)
+    throw new Error(`用法：mnemo ${action} <email> <password>`)
   }
   const data = await api(config, `/api/auth/${action}`, {
     method: 'POST',
@@ -182,19 +182,19 @@ async function listDocs(config) {
 }
 
 function help() {
-  console.log(`${bold('Agent CLI')}
+  console.log(`${bold('墨记 Mnemo CLI')}
 
 用法：
-  agent register <email> <password>   注册并保存 token
-  agent login <email> <password>      登录并保存 token
-  agent ask <问题>                    提问，流式输出工具调用与回答
-  agent runs                          查看历史任务
-  agent show <run_id>                 回放某次任务
-  agent upload <文件>                 上传 PDF / MD 到知识库
-  agent docs                          查看知识库文档
+  mnemo register <email> <password>   注册并保存 token
+  mnemo login <email> <password>      登录并保存 token
+  mnemo ask <问题>                    提问，流式输出工具调用与回答
+  mnemo runs                          查看历史任务
+  mnemo show <run_id>                 回放某次任务
+  mnemo upload <文件>                 上传 PDF / MD 到知识库
+  mnemo docs                          查看知识库文档
 
 环境变量：
-  AGENT_API    BFF 地址（默认 ${DEFAULT_BASE}）
+  MNEMO_API    BFF 地址（默认 ${DEFAULT_BASE}）
   配置文件：${CONFIG_PATH}`)
 }
 
@@ -210,7 +210,7 @@ async function main() {
         await loginOrRegister(config, command, args[0], args[1])
         break
       case 'ask':
-        if (!config.token) throw new Error('请先登录：agent login <email> <password>')
+        if (!config.token) throw new Error('请先登录：mnemo login <email> <password>')
         await ask(config, args)
         break
       case 'runs':
