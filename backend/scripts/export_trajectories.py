@@ -77,7 +77,7 @@ def classify(events: list[dict]) -> dict:
     }
 
 
-def build_record(path: Path) -> dict | None:
+def build_record(path: Path, redact_memory: bool = False) -> dict | None:
     events = load_events(path)
     task = next((e for e in events if e.get("type") == "task_created"), None)
     if task is None:
@@ -86,6 +86,8 @@ def build_record(path: Path) -> dict | None:
     memory_text = next(
         (e.get("text", "") for e in events if e.get("type") == "memory_snapshot"), ""
     )
+    if redact_memory:
+        memory_text = ""
     messages, _, _ = rebuild_state(task.get("message", ""), events, memory_text)
 
     # 没有完整 assistant 消息的旧轨迹无法直接用于训练
@@ -103,10 +105,13 @@ def build_record(path: Path) -> dict | None:
     )
     meta = classify(events)
 
+    user_id = task.get("user_id", "")
     return {
         "run_id": path.stem,
         "query": task.get("message", ""),
         **meta,
+        # 来源标记：benchmark 轨迹不能用于训练后再评同一套题，否则就是数据泄露
+        "benchmark": user_id == "__bench__",
         "tokens": tokens,
         "tool_calls": sum(1 for e in events if e.get("type") == "tool_call"),
         "memory_used": bool(memory_text),
@@ -127,15 +132,28 @@ def main() -> None:
         default="success,fixed,failed",
         help="逗号分隔的 outcome 过滤，默认全部保留",
     )
+    parser.add_argument(
+        "--exclude-benchmark",
+        action="store_true",
+        help="排除 benchmark 产生的轨迹，避免训练/评测污染",
+    )
+    parser.add_argument(
+        "--redact-memory",
+        action="store_true",
+        help="从 system prompt 中移除长期记忆内容（分享数据集前建议开启）",
+    )
     args = parser.parse_args()
 
     keep = {item.strip() for item in args.only.split(",") if item.strip()}
 
     records = []
     for path in sorted(args.runs_dir.glob("*.jsonl")):
-        record = build_record(path)
-        if record and record["outcome"] in keep:
-            records.append(record)
+        record = build_record(path, redact_memory=args.redact_memory)
+        if record is None or record["outcome"] not in keep:
+            continue
+        if args.exclude_benchmark and record["benchmark"]:
+            continue
+        records.append(record)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as f:
@@ -144,8 +162,10 @@ def main() -> None:
 
     counts = Counter(record["outcome"] for record in records)
     total_repairs = sum(record["repair_rounds"] for record in records)
+    benchmark_count = sum(1 for record in records if record["benchmark"])
     print(f"导出 {len(records)} 条轨迹 → {args.out}")
     print(f"  success={counts['success']}  fixed={counts['fixed']}  failed={counts['failed']}")
+    print(f"  benchmark 轨迹 {benchmark_count} 条（训练前建议 --exclude-benchmark）")
     print(f"  平均修复轮数：{total_repairs / len(records):.2f}" if records else "  无数据")
 
 

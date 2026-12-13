@@ -5,9 +5,12 @@ import json
 from scripts.export_trajectories import build_record, classify
 
 
-def events(status="ok", verified=True, failed_tool=False):
+def events(status="ok", verified=True, failed_tool=False, user_id=""):
+    task = {"type": "task_created", "message": "测试任务"}
+    if user_id:
+        task["user_id"] = user_id
     base = [
-        {"type": "task_created", "message": "测试任务"},
+        task,
         {
             "type": "assistant_message",
             "content": "开始",
@@ -56,6 +59,28 @@ def test_classify_crashed():
     meta = classify(events(status=None))
     assert meta["outcome"] == "failed"
     assert meta["final_status"] == "crashed"
+
+
+def test_benchmark_flag(tmp_path):
+    path = tmp_path / "bench.jsonl"
+    path.write_text(
+        "\n".join(json.dumps(e, ensure_ascii=False) for e in events(user_id="__bench__")),
+        encoding="utf-8",
+    )
+    record = build_record(path)
+    assert record["benchmark"] is True
+
+
+def test_redact_memory(tmp_path):
+    evs = events()
+    evs.insert(1, {"type": "memory_snapshot", "text": "- [abc] 研究方向是帕金森病"})
+    path = tmp_path / "mem.jsonl"
+    path.write_text(
+        "\n".join(json.dumps(e, ensure_ascii=False) for e in evs), encoding="utf-8"
+    )
+    record = build_record(path, redact_memory=True)
+    system = record["messages"][0]["content"]
+    assert "帕金森" not in system
 
 
 def test_build_record_has_metadata(tmp_path):
