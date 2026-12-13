@@ -11,6 +11,7 @@
 
 import ast
 import os
+import re
 import subprocess
 import sys
 import time
@@ -28,7 +29,7 @@ MAX_OUTPUT = 6000  # 字符
 ALLOWED_IMPORTS = {
     "math", "statistics", "json", "datetime", "random", "decimal", "fractions",
     "itertools", "functools", "collections", "re", "string",
-    "numpy", "pandas", "matplotlib",
+    "numpy", "pandas", "matplotlib", "sklearn", "scipy",
 }
 
 # 禁止直接调用的内置函数
@@ -196,3 +197,100 @@ def artifact_path(run_id: str, filename: str) -> Path | None:
     if workspace not in target.parents or not target.is_file():
         return None
     return target
+
+
+def workspace_dir(run_id: str) -> Path:
+    path = WORKSPACE_ROOT / run_id
+    path.mkdir(parents=True, exist_ok=True)
+    return path.resolve()
+
+
+def resolve_workspace_path(run_id: str, relative: str) -> Path:
+    """把相对路径解析到当前 run 的工作区内；越界一律拒绝。"""
+    relative = (relative or "").strip()
+    if not relative:
+        raise ValueError("路径不能为空")
+    if relative.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", relative):
+        raise ValueError("只允许工作区内的相对路径")
+    workspace = workspace_dir(run_id)
+    target = (workspace / relative).resolve()
+    if target != workspace and workspace not in target.parents:
+        raise ValueError("路径越出工作区")
+    return target
+
+
+def list_workspace(run_id: str, max_items: int = 50) -> list[dict]:
+    workspace = workspace_dir(run_id)
+    items: list[dict] = []
+    for path in sorted(workspace.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(workspace)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        items.append({"path": rel.as_posix(), "bytes": path.stat().st_size})
+        if len(items) >= max_items:
+            break
+    return items
+
+
+def read_workspace_file(run_id: str, relative: str, max_chars: int = 6000) -> dict:
+    path = resolve_workspace_path(run_id, relative)
+    if not path.is_file():
+        raise ValueError(f"文件不存在：{relative}")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return {
+        "path": relative,
+        "chars": len(text),
+        "truncated": len(text) > max_chars,
+        "content": text[:max_chars],
+    }
+
+
+def save_workspace_bytes(run_id: str, filename: str, data: bytes) -> dict:
+    """把用户附件写入工作区。只保留文件名，拒绝路径与非法字符。"""
+    safe = Path(filename or "").name.strip()
+    if not safe or not re.fullmatch(r"[\w.\- ]{1,120}", safe, flags=re.UNICODE):
+        raise ValueError("文件名不合法")
+    path = resolve_workspace_path(run_id, safe)
+    path.write_bytes(data)
+    return {"path": safe, "bytes": len(data)}
+
+
+def write_workspace_file(run_id: str, relative: str, content: str) -> dict:
+    path = resolve_workspace_path(run_id, relative)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    return {"path": relative, "bytes": path.stat().st_size}
+
+
+def edit_workspace_file(run_id: str, relative: str, old: str, new: str) -> dict:
+    path = resolve_workspace_path(run_id, relative)
+    if not path.is_file():
+        raise ValueError(f"文件不存在：{relative}")
+    text = path.read_text(encoding="utf-8")
+    occurrences = text.count(old)
+    if occurrences != 1:
+        raise ValueError(f"待替换内容出现 {occurrences} 次，必须恰好 1 次")
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return {"path": relative, "bytes": path.stat().st_size}
+
+
+def inspect_workspace_data(run_id: str, relative: str) -> dict:
+    """探查 CSV：形状、列类型、缺失值、前几行。"""
+    path = resolve_workspace_path(run_id, relative)
+    if not path.is_file():
+        raise ValueError(f"文件不存在：{relative}")
+
+    import pandas as pd
+
+    frame = pd.read_csv(path)
+    missing = frame.isna().sum()
+    return {
+        "path": relative,
+        "shape": list(frame.shape),
+        "columns": list(frame.columns),
+        "dtypes": {col: str(dtype) for col, dtype in frame.dtypes.items()},
+        "missing": {col: int(n) for col, n in missing.items() if n},
+        "head": frame.head(3).to_dict(orient="records"),
+    }

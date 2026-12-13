@@ -23,7 +23,7 @@ class Settings:
     llm_model: str = os.getenv("LLM_MODEL", "deepseek-chat")
 
     # 单次任务最多几轮「模型 -> 工具 -> 模型」
-    max_steps: int = int(os.getenv("MAX_STEPS", "6"))
+    max_steps: int = int(os.getenv("MAX_STEPS", "12"))
 
     # 混合检索里向量一路的权重。等权 0.5；在 NFCorpus 上 dev 调出 0.15 更优
     rag_alpha: float = float(os.getenv("RAG_ALPHA", "0.5"))

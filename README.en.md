@@ -14,7 +14,7 @@ The name comes from Mnemosyne, the Greek goddess of memory. **墨 (ink)** stands
 |---|---|
 | Agent benchmark (12 tasks, 3 runs) | 12/12, 2.2 s average, P95 3.0 s, ~2.5k tokens/task |
 | Retrieval benchmark (NFCorpus, 323 test queries) | Hit@5 **66.56%** (multilingual model + hybrid retrieval) |
-| Tests | 47 pytest + 4 Playwright E2E |
+| Tests | 60 pytest + 4 Playwright E2E |
 | Reliability | All 5 crash windows resume without re-running tools |
 
 ![Mnemo UI](docs/screenshot.png)
@@ -54,7 +54,7 @@ mnemo/
 │   │   ├── memory/          # cross-session memory store
 │   │   └── rag/             # loaders, chunking, embeddings, hybrid store
 │   ├── scripts/             # benchmarks, fault injection, memory drill
-│   └── tests/               # 47 pytest tests
+│   └── tests/               # 60 pytest tests
 ├── bff/                     # Fastify + TypeScript (auth, proxy, SSE)
 ├── frontend/                # React 19 + TypeScript + Vite, Playwright E2E
 ├── cli/                     # zero-dependency Node CLI
@@ -172,6 +172,14 @@ LLM_MODEL=deepseek-chat
 
 A real process-kill test was also run: kill the server on `tool_call`, restart, and the run resumes with `resumed=True` and its artifacts intact.
 
+### Autonomous harness (planning / workspace / verification)
+
+- Attachments are mounted into a per-run workspace (`POST /api/runs/{id}/files`)
+- Atomic tools: `list_files` / `read_file` / `write_file` / `edit_file` / `inspect_data` / `run_python`
+- `update_todo` keeps a todo state machine persisted as events, so it survives resume
+- Final verification checks todo completion and non-empty artifacts; one corrective nudge if the model stops early
+- Measured: a 40-row clinical CSV with missing values and outliers → 5/5 todos, cleaned CSV and a feature-importance chart, **10.7 s**
+
 ### Benchmark
 
 12 tasks across tool use, RAG quality, safety (sandbox + prompt injection), and tool discipline. A deterministic verifier checks the event stream, artifacts, and answer text.
@@ -222,7 +230,7 @@ python -m scripts.run_benchmark
 ## Tests
 
 ```bash
-cd backend && .venv/bin/python -m pytest     # 47 tests, ~13 s
+cd backend && .venv/bin/python -m pytest     # 60 tests, ~60 s
 cd frontend && npx playwright test           # 4 E2E, ~11 s (services must be running)
 ```
 

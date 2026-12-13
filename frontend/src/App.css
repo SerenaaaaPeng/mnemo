@@ -436,6 +436,25 @@ body {
   gap: 6px;
 }
 
+.todos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.todo {
+  display: flex;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.todo.done {
+  color: var(--ok);
+  text-decoration: line-through;
+  text-decoration-color: #a7f3d0;
+}
+
 .row.py > .tag,
 .row.py > code {
   align-self: flex-start;
@@ -555,6 +574,28 @@ code {
 .composer textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.attach {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.attach.has-file {
+  color: var(--accent);
+  border-color: #93c5fd;
+  background: var(--accent-soft);
 }
 
 .composer button {

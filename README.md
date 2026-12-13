@@ -14,7 +14,7 @@
 |---|---|
 | Agent Benchmark（12 任务，3 轮） | 12/12，平均 2.2 s，P95 3.0 s，约 2.5k tokens/任务 |
 | 检索评测（NFCorpus 323 条 test） | Hit@5 **66.56%**（多语言模型 + 混合检索） |
-| 测试 | 47 个 pytest + 4 个 Playwright E2E |
+| 测试 | 60 个 pytest + 4 个 Playwright E2E |
 | 可靠性 | 5 个崩溃窗口全部可续跑，工具不重复执行 |
 
 ![墨记 Mnemo 界面](docs/screenshot.png)
@@ -62,7 +62,7 @@ mnemo/
 │   │       ├── store.py     # 向量 + BM25 + RRF 混合检索
 │   │       └── pipeline.py  # 入库 / 列表 / 删除 / 检索
 │   ├── scripts/             # 评测、故障注入、记忆演练
-│   └── tests/               # 47 个 pytest
+│   └── tests/               # 60 个 pytest
 ├── bff/                     # Node + Fastify + TypeScript
 │   └── src/
 │       ├── server.ts        # CORS、限流、统一错误格式
@@ -204,6 +204,14 @@ LLM_MODEL=deepseek-chat
 
 另外做了真实杀进程测试：收到 `tool_call` 时 `taskkill /F /T` 杀掉服务，重启后 `resumed=True`，任务完成、产物保留。
 
+### 自主执行 Harness（规划 / 工作区 / 校验）
+
+- 用户附件挂载到本次任务的独立工作区（`POST /api/runs/{id}/files`）
+- 原子工具：`list_files` / `read_file` / `write_file` / `edit_file` / `inspect_data` / `run_python`
+- `update_todo` 维护待办状态机，状态随事件落盘，崩溃恢复后不丢
+- 收尾校验：检查待办完成度与实际产物；模型提前收尾时自动追加一次纠正提示
+- 实测：40 行含缺失值与异常值的临床 CSV → 5 项待办全部完成，产出清洗数据与特征重要性图，**10.7 秒**
+
 ### Agent Benchmark
 
 12 个真实任务，四类能力：
@@ -291,7 +299,7 @@ python -m scripts.run_benchmark
 ## 测试
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest     # 47 个，约 13 秒
+cd backend && .venv/Scripts/python -m pytest     # 60 个，约 60 秒
 cd frontend && npx playwright test                # 4 个，约 11 秒（需三个服务已启动）
 ```
 

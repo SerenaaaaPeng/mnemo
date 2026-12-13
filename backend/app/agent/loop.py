@@ -21,6 +21,7 @@ from openai import AsyncOpenAI
 from ..config import settings
 from ..events import RunLog
 from ..memory.store import get_store
+from ..sandbox.executor import list_workspace
 from .context import compress_messages
 from .tools import TOOL_SPECS, execute_tool
 
@@ -35,8 +36,19 @@ SYSTEM_PROMPT = (
     "画图后用 plt.savefig('chart.png', dpi=150, bbox_inches='tight') 保存到当前目录；"
     "图片会在界面自动展示，不要在回答里输出 Markdown 图片语法。"
     "用户明确要求你记住某个信息时，调用 remember 工具；要求忘记时调用 forget。"
+    "遇到多步任务（数据分析、建模、生成多个产物）时：先用 inspect_data 或 list_files 了解现状，"
+    "再用 update_todo 建立待办清单，然后逐项完成并更新状态；结束时确认所有待办已完成、产物非空。"
+    "工作区内可用 read_file / write_file / edit_file 读写文件，用 run_python 执行代码。"
     "回答用中文，简洁准确，不要编造运行结果。"
 )
+
+
+def latest_todos(events: list[dict]) -> list[dict]:
+    todos: list[dict] = []
+    for event in events:
+        if event.get("type") == "todo_updated":
+            todos = event.get("todos") or []
+    return todos
 
 
 def build_system_prompt(memory_text: str = "") -> str:
@@ -144,6 +156,8 @@ async def _run_real(
         memory_text = get_store(user_id).context() if user_id else ""
 
     messages, pending, finished = rebuild_state(message, events, memory_text)
+    todos = latest_todos(events) if resume else []
+    nudges = 0
 
     if finished:
         yield {"type": "run_finished", "status": "already_finished"}
@@ -253,6 +267,33 @@ async def _run_real(
         )
 
         if not ordered:
+            pending_todos = [t for t in todos if t.get("status") != "done"]
+
+            # 模型提前收尾时给一次纠正机会，避免「计划建了但没做完」
+            if pending_todos and nudges < 1:
+                nudges += 1
+                titles = "；".join(t["title"] for t in pending_todos)
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"[系统] 还有未完成的待办：{titles}。请继续完成，或明确说明无法完成的原因。",
+                    }
+                )
+                yield {
+                    "type": "verification_retry",
+                    "pending": [t["title"] for t in pending_todos],
+                }
+                continue
+
+            artifacts = list_workspace(run_id)
+            yield {
+                "type": "verification",
+                "todos_total": len(todos),
+                "todos_done": len(todos) - len(pending_todos),
+                "pending": [t["title"] for t in pending_todos],
+                "artifacts": artifacts,
+                "ok": not pending_todos,
+            }
             yield {"type": "run_finished", "status": "ok", "steps": step + 1}
             return
 
@@ -288,6 +329,24 @@ async def _run_real(
             _maybe_crash("after_tool_result", crash_stage)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
+            if call["name"] == "update_todo":
+                try:
+                    payload = json.loads(result)
+                except json.JSONDecodeError:
+                    payload = {}
+                if isinstance(payload.get("todos"), list):
+                    todos = payload["todos"]
+                    yield {"type": "todo_updated", "todos": todos}
+
+    pending_todos = [t for t in todos if t.get("status") != "done"]
+    yield {
+        "type": "verification",
+        "todos_total": len(todos),
+        "todos_done": len(todos) - len(pending_todos),
+        "pending": [t["title"] for t in pending_todos],
+        "artifacts": list_workspace(run_id),
+        "ok": not pending_todos,
+    }
     yield {"type": "run_finished", "status": "max_steps", "steps": settings.max_steps}
 
 

@@ -15,7 +15,7 @@ from .agent.loop import InjectedCrash, run_agent
 from .config import settings
 from .events import RunLog
 from .rag import pipeline as kb
-from .sandbox.executor import artifact_path
+from .sandbox.executor import artifact_path, save_workspace_bytes
 
 # 同一个 run 不允许被并发执行（两个标签页同时连 stream 会重复跑工具）
 _run_locks: dict[str, asyncio.Lock] = {}
@@ -136,6 +136,24 @@ def get_artifact(run_id: str, filename: str) -> FileResponse:
     if path is None:
         raise HTTPException(status_code=404, detail="文件不存在")
     return FileResponse(path)
+
+
+@app.post("/api/runs/{run_id}/files", status_code=201)
+async def upload_run_file(
+    run_id: str, request: Request, file: UploadFile = File(...)
+) -> dict:
+    """把用户附件挂载到该 run 的工作区，供 Agent 的 read_file / inspect_data 使用。"""
+    if not RunLog.read(run_id):
+        raise HTTPException(status_code=404, detail="run 不存在")
+    data = await file.read()
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="文件超过 20 MB")
+    try:
+        return await run_in_threadpool(
+            save_workspace_bytes, run_id, file.filename or "upload.bin", data
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ----------------------------------------------------------------- 知识库

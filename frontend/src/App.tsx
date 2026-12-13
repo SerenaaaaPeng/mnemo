@@ -21,6 +21,19 @@ type RunEvent =
       saved_ratio: number
     }
   | { type: 'tools_executed'; count: number; wall_ms: number; concurrent: boolean }
+  | {
+      type: 'todo_updated'
+      todos: { title: string; status: 'pending' | 'done' }[]
+    }
+  | {
+      type: 'verification'
+      todos_total: number
+      todos_done: number
+      pending: string[]
+      artifacts: { path: string; bytes: number }[]
+      ok: boolean
+    }
+  | { type: 'verification_retry'; pending: string[] }
   | { type: 'run_finished'; status: string }
   | { type: 'error'; message: string }
 
@@ -37,6 +50,7 @@ export default function App() {
   const [uploading, setUploading] = useState(false)
   const [kbError, setKbError] = useState('')
   const [runs, setRuns] = useState<RunRow[]>([])
+  const [attachment, setAttachment] = useState<File | null>(null)
   const answerRef = useRef<HTMLDivElement>(null)
 
   // 用已有 token 换用户信息，失效则退出登录
@@ -204,6 +218,19 @@ export default function App() {
       const { run_id } = await res.json()
       setRunId(run_id)
 
+      // 附件先挂载到该 run 的工作区，再开始执行
+      if (attachment) {
+        const form = new FormData()
+        form.append('file', attachment)
+        const uploaded = await fetch(`${API}/api/runs/${run_id}/files`, {
+          method: 'POST',
+          headers: auth,
+          body: form,
+        })
+        if (!uploaded.ok) throw new Error('附件上传失败')
+        setAttachment(null)
+      }
+
       const stream = await fetch(`${API}/api/runs/${run_id}/stream`, { headers: auth })
       await consumeStream(stream)
     } catch (err) {
@@ -309,6 +336,14 @@ export default function App() {
       </div>
 
       <footer className="composer">
+        <label className={`attach ${attachment ? 'has-file' : ''}`}>
+          {attachment ? `📎 ${attachment.name}` : '📎 附件'}
+          <input
+            type="file"
+            hidden
+            onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
+          />
+        </label>
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -460,6 +495,37 @@ function EventRow({ ev, runId, token }: { ev: RunEvent; runId: string; token: st
         </div>
       )
     }
+    case 'todo_updated':
+      return (
+        <div className="row result py">
+          <span className="tag">待办</span>
+          <code>
+            {ev.todos.filter((t) => t.status === 'done').length}/{ev.todos.length}
+          </code>
+          <div className="todos">
+            {ev.todos.map((t, i) => (
+              <div key={i} className={`todo ${t.status}`}>
+                <span>{t.status === 'done' ? '✓' : '○'}</span>
+                {t.title}
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    case 'verification':
+      return (
+        <div className={`row ${ev.ok ? 'finish' : 'error'}`}>
+          <span className="tag">产物校验</span>
+          待办 {ev.todos_done}/{ev.todos_total} · 产物 {ev.artifacts.length} 个
+          {ev.pending.length > 0 && ` · 未完成：${ev.pending.join('、')}`}
+        </div>
+      )
+    case 'verification_retry':
+      return (
+        <div className="row start">
+          <span className="dot" /> 还有 {ev.pending.length} 项未完成，继续执行…
+        </div>
+      )
     case 'context_compressed':
       return (
         <div className="row result">

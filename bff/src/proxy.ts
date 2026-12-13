@@ -200,6 +200,46 @@ export async function registerProxyRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
+  // 任务附件：挂载到该 run 的工作区
+  app.post(
+    '/api/runs/:runId/files',
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const { runId } = request.params as { runId: string }
+      if (!ownsRun(request.user!.id, runId)) {
+        return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'run 不存在' } })
+      }
+      const file = await request.file()
+      if (!file) {
+        return reply.code(400).send({ error: { code: 'INVALID_INPUT', message: '缺少文件' } })
+      }
+      const buffer = await file.toBuffer()
+      const form = new FormData()
+      form.append('file', new Blob([new Uint8Array(buffer)]), file.filename)
+
+      let upstream: Response
+      try {
+        upstream = await fetch(`${AGENT_URL}/api/runs/${runId}/files`, {
+          method: 'POST',
+          headers: { 'x-user-id': request.user!.id },
+          body: form,
+          signal: AbortSignal.timeout(120000),
+        })
+      } catch {
+        return reply.code(502).send({
+          error: { code: 'AGENT_UNAVAILABLE', message: 'Agent 服务不可用' },
+        })
+      }
+      const data = (await upstream.json().catch(() => ({}))) as { detail?: string }
+      if (!upstream.ok) {
+        return reply.code(upstream.status).send({
+          error: { code: 'UPLOAD_FAILED', message: data.detail ?? '上传失败' },
+        })
+      }
+      return reply.code(201).send(data)
+    },
+  )
+
   // 沙箱产物（图片）
   app.get(
     '/api/runs/:runId/files/:filename',

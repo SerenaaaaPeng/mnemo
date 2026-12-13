@@ -10,7 +10,14 @@ import operator
 import re
 from datetime import datetime
 
-from ..sandbox.executor import run_python
+from ..sandbox.executor import (
+    edit_workspace_file,
+    inspect_workspace_data,
+    list_workspace,
+    read_workspace_file,
+    run_python,
+    write_workspace_file,
+)
 
 # ---------------------------------------------------------------- 算术计算
 _OPS = {
@@ -100,6 +107,104 @@ TOOL_SPECS = [
                     },
                 },
                 "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_todo",
+            "description": (
+                "维护本次任务的待办清单。复杂任务开始前先建立计划；每完成一项就把状态改为 done。"
+                "每次提交完整清单（覆盖旧版本）。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "todos": {
+                        "type": "array",
+                        "maxItems": 12,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string", "description": "待办描述"},
+                                "status": {
+                                    "type": "string",
+                                    "enum": ["pending", "done"],
+                                    "description": "pending 或 done",
+                                },
+                            },
+                            "required": ["title"],
+                        },
+                    }
+                },
+                "required": ["todos"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_data",
+            "description": "探查工作区里的 CSV：行列数、列类型、缺失值、前 3 行。分析数据前先调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string", "description": "工作区内的相对路径"}},
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_files",
+            "description": "列出当前任务工作区内的文件（路径与大小）。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "读取工作区内的文本文件（默认最多 6000 字符）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "max_chars": {"type": "integer", "minimum": 200, "maximum": 20000},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "把内容写入工作区内的文件（会覆盖同名文件）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "edit_file",
+            "description": "局部修改工作区文件：把 old 替换为 new，要求 old 恰好出现一次。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old": {"type": "string"},
+                    "new": {"type": "string"},
+                },
+                "required": ["path", "old", "new"],
             },
         },
     },
@@ -257,6 +362,30 @@ def forget_tool(
     return json.dumps({"ok": True, "removed": removed}, ensure_ascii=False)
 
 
+def _normalize_todos(raw) -> list[dict]:
+    todos: list[dict] = []
+    if not isinstance(raw, list):
+        return todos
+    for item in raw[:12]:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        status = item.get("status") if item.get("status") in ("pending", "done") else "pending"
+        todos.append({"title": title[:120], "status": status})
+    return todos
+
+
+def update_todo_tool(raw) -> str:
+    todos = _normalize_todos(raw)
+    done = sum(1 for item in todos if item["status"] == "done")
+    return json.dumps(
+        {"ok": True, "todos": todos, "done": done, "total": len(todos)},
+        ensure_ascii=False,
+    )
+
+
 def execute_tool(
     name: str, arguments: dict, run_id: str = "", user_id: str = ""
 ) -> str:
@@ -264,6 +393,41 @@ def execute_tool(
     try:
         if name == "run_python":
             return run_python_tool(arguments.get("code", ""), run_id)
+        if name == "update_todo":
+            return update_todo_tool(arguments.get("todos"))
+        if name == "inspect_data":
+            return json.dumps(
+                inspect_workspace_data(run_id, arguments.get("path", "")),
+                ensure_ascii=False,
+            )
+        if name == "list_files":
+            return json.dumps({"files": list_workspace(run_id)}, ensure_ascii=False)
+        if name == "read_file":
+            return json.dumps(
+                read_workspace_file(
+                    run_id,
+                    arguments.get("path", ""),
+                    int(arguments.get("max_chars", 6000)),
+                ),
+                ensure_ascii=False,
+            )
+        if name == "write_file":
+            return json.dumps(
+                write_workspace_file(
+                    run_id, arguments.get("path", ""), arguments.get("content", "")
+                ),
+                ensure_ascii=False,
+            )
+        if name == "edit_file":
+            return json.dumps(
+                edit_workspace_file(
+                    run_id,
+                    arguments.get("path", ""),
+                    arguments.get("old", ""),
+                    arguments.get("new", ""),
+                ),
+                ensure_ascii=False,
+            )
         if name == "search_documents":
             return search_documents_tool(
                 arguments.get("query", ""), user_id, int(arguments.get("top_k", 5))
