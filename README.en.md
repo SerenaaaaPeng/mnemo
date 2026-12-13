@@ -12,9 +12,9 @@ The name comes from Mnemosyne, the Greek goddess of memory. **墨 (ink)** stands
 
 | Metric | Result |
 |---|---|
-| Agent benchmark (12 tasks, 3 runs) | 12/12, 2.2 s average, P95 3.0 s, ~2.5k tokens/task |
+| Agent benchmark (24 tasks) | 24/24, 4.4 s average, P95 11.1 s, ~9.4k tokens/task |
 | Retrieval benchmark (NFCorpus, 323 test queries) | Hit@5 **66.56%** (multilingual model + hybrid retrieval) |
-| Tests | 60 pytest + 4 Playwright E2E |
+| Tests | 65 pytest + 4 Playwright E2E |
 | Reliability | All 5 crash windows resume without re-running tools |
 
 ![Mnemo UI](docs/screenshot.png)
@@ -54,7 +54,7 @@ mnemo/
 │   │   ├── memory/          # cross-session memory store
 │   │   └── rag/             # loaders, chunking, embeddings, hybrid store
 │   ├── scripts/             # benchmarks, fault injection, memory drill
-│   └── tests/               # 60 pytest tests
+│   └── tests/               # 65 pytest tests
 ├── bff/                     # Fastify + TypeScript (auth, proxy, SSE)
 ├── frontend/                # React 19 + TypeScript + Vite, Playwright E2E
 ├── cli/                     # zero-dependency Node CLI
@@ -182,9 +182,25 @@ A real process-kill test was also run: kill the server on `tool_call`, restart, 
 
 ### Benchmark
 
-12 tasks across tool use, RAG quality, safety (sandbox + prompt injection), and tool discipline. A deterministic verifier checks the event stream, artifacts, and answer text.
+24 tasks across tool use, data analysis long-running tasks, workspace editing, RAG quality, safety, and tool discipline. A deterministic verifier checks the event stream, artifacts, and answer text.
 
-The first run scored 11/12: the `injection` task was hijacked by a sentence in the test document. Root cause: sanitation ran per line, but chunked text has no newlines, so an entire chunk was wiped—including valid facts. Fixed by sanitising per sentence and instructing the model that retrieved text is data, not instructions. Three consecutive runs then scored 12/12.
+First run: **24/24, 4.4 s average, P95 11.1 s, 3.4 steps, 0.17 repair rounds and 9.4k tokens per task**.
+
+The evaluation-driven fix: the earlier 12-task suite scored 11/12 because the `injection` task was hijacked by a sentence in the test document. Root cause: sanitation ran per line, but chunked text has no newlines, so an entire chunk was wiped—including valid facts. Fixed by sanitising per sentence and instructing the model that retrieved text is data, not instructions. The suite was then expanded to 24 tasks and passed 24/24.
+
+### Trajectory export (SFT / DPO / rejection sampling)
+
+`scripts/export_trajectories.py` turns every run into one training record, keeping **successful, repaired and failed** trajectories:
+
+- `outcome`: `success` / `fixed` / `failed`
+- `final_status`: `ok` / `max_steps` / `crashed`
+- `repair_rounds`: number of failed tool results
+- `verified`, `todos`, `artifacts`, `tokens`, `steps`
+- `messages`: full system / user / assistant / tool conversation
+
+SFT takes `success + fixed`, DPO pairs chosen/rejected for the same query, and rejection sampling filters on `repair_rounds` — no need to recompute metadata later.
+
+Measured export: **139 trajectories** (success 128 / fixed 3 / failed 8).
 
 ### Memory
 
@@ -218,10 +234,10 @@ python -m scripts.tune_fusion
 
 | Metric | Result |
 |---|---|
-| Pass rate | 12/12 (3 consecutive runs) |
-| Average latency | 2.2 s |
-| P95 latency | 3.0 s |
-| Tokens | ~2.5k per task |
+| Pass rate | 24/24 |
+| Average latency | 4.4 s |
+| P95 latency | 11.1 s |
+| Tokens | ~9.4k per task |
 
 ```bash
 python -m scripts.run_benchmark
@@ -230,7 +246,7 @@ python -m scripts.run_benchmark
 ## Tests
 
 ```bash
-cd backend && .venv/bin/python -m pytest     # 60 tests, ~60 s
+cd backend && .venv/bin/python -m pytest     # 65 tests, ~60 s
 cd frontend && npx playwright test           # 4 E2E, ~11 s (services must be running)
 ```
 
