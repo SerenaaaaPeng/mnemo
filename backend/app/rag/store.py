@@ -50,8 +50,11 @@ class KBIndex:
         return self.dir / "meta.json"
 
     def _save_meta(self) -> None:
+        meta: dict = {"model": MODEL_NAME}
+        if self.vectors is not None and self.vectors.ndim == 2:
+            meta["dim"] = int(self.vectors.shape[1])
         self._meta_file().write_text(
-            json.dumps({"model": MODEL_NAME}, ensure_ascii=False), encoding="utf-8"
+            json.dumps(meta, ensure_ascii=False), encoding="utf-8"
         )
 
     def _load(self) -> None:
@@ -69,16 +72,19 @@ class KBIndex:
             meta = json.loads(self._meta_file().read_text(encoding="utf-8"))
 
         vectors_file = self.dir / "vectors.npy"
-        # 老索引没有 meta，按当前模型处理，避免无谓重建
-        same_model = meta.get("model", MODEL_NAME) == MODEL_NAME
+        # 必须 meta 里记录的模型与当前模型一致；老索引缺少 meta 时宁可按当前模型重建，
+        # 否则切换模型后会把旧维度向量读进来，查询时矩阵乘法直接报错
+        same_model = meta.get("model") == MODEL_NAME
         if vectors_file.exists() and self.chunks and same_model:
             saved = np.load(vectors_file)
-            # 行数对不上说明索引状态不一致，宁可重建
-            if len(saved) == len(self.chunks):
+            expected_dim = meta.get("dim")
+            dim_ok = expected_dim is None or (saved.ndim == 2 and saved.shape[1] == expected_dim)
+            # 行数或维度对不上说明索引状态不一致，宁可重建
+            if saved.ndim == 2 and len(saved) == len(self.chunks) and dim_ok:
                 self.vectors = saved
 
         if self.chunks and self.vectors is None:
-            # 换模型、丢文件、行数不一致：全部重新向量化
+            # 换模型、缺 meta、丢文件、行列数不一致：全部重新向量化
             self.vectors = embed_texts([c["text"] for c in self.chunks])
             np.save(vectors_file, self.vectors)
             self._save_meta()
@@ -258,10 +264,13 @@ class KBIndex:
 # 进程内按用户缓存索引，避免每次请求都读盘
 _indexes: dict[str, KBIndex] = {}
 _indexes_lock = threading.Lock()
+MAX_CACHED_INDEXES = 256
 
 
 def get_index(user_id: str) -> KBIndex:
     with _indexes_lock:
         if user_id not in _indexes:
+            if len(_indexes) >= MAX_CACHED_INDEXES:
+                _indexes.pop(next(iter(_indexes)))
             _indexes[user_id] = KBIndex(user_id)
         return _indexes[user_id]

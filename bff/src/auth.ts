@@ -7,7 +7,11 @@ import { z } from 'zod'
 import { db, type UserRow } from './db.js'
 import type { AuthUser } from './types.js'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-me'
+const SECRET = process.env.JWT_SECRET
+if (!SECRET) {
+  throw new Error('JWT_SECRET 未配置：请复制 bff/.env.example 为 bff/.env 并设置随机密钥')
+}
+const JWT_SECRET: string = SECRET
 const TOKEN_TTL = '7d'
 
 const credentials = z.object({
@@ -86,9 +90,18 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       salt,
       created_at: Date.now(),
     }
-    db.prepare(
-      'INSERT INTO users (id, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(user.id, user.email, user.password_hash, user.salt, user.created_at)
+    try {
+      db.prepare(
+        'INSERT INTO users (id, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)',
+      ).run(user.id, user.email, user.password_hash, user.salt, user.created_at)
+    } catch (error) {
+      // 并发注册同一邮箱时，预检查可能都通过，靠唯一约束兜底返回 409 而不是 500
+      const message = error instanceof Error ? error.message : String(error)
+      if (message.includes('UNIQUE')) {
+        return reply.code(409).send({ error: { code: 'EMAIL_TAKEN', message: '邮箱已注册' } })
+      }
+      throw error
+    }
 
     const authUser: AuthUser = { id: user.id, email: user.email }
     return reply.code(201).send({ token: signToken(authUser), user: authUser })

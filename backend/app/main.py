@@ -108,25 +108,30 @@ async def stream_run(run_id: str, request: Request) -> StreamingResponse:
         crash_stage = request.headers.get("x-crash-stage")
 
     async def generate():
-        async with lock:
-            log = RunLog(run_id)
-            try:
-                async for event in run_agent(
-                    task["message"],
-                    run_id,
-                    task.get("user_id", ""),
-                    resume=len(events) > 1,
-                    crash_stage=crash_stage,
-                ):
-                    log.append(event)  # 每个事件先落盘再推送，断线也不丢
-                    yield _sse(event)
-            except InjectedCrash as exc:
-                # 模拟进程崩溃：不写 error，直接断流，保留已落盘的事件
-                log.append({"type": "crash_injected", "stage": str(exc)})
-            except Exception as exc:  # noqa: BLE001
-                err = {"type": "error", "message": f"{type(exc).__name__}: {exc}"}
-                log.append(err)
-                yield _sse(err)
+        try:
+            async with lock:
+                log = RunLog(run_id)
+                try:
+                    async for event in run_agent(
+                        task["message"],
+                        run_id,
+                        task.get("user_id", ""),
+                        resume=len(events) > 1,
+                        crash_stage=crash_stage,
+                    ):
+                        log.append(event)  # 每个事件先落盘再推送，断线也不丢
+                        yield _sse(event)
+                except InjectedCrash as exc:
+                    # 模拟进程崩溃：不写 error，直接断流，保留已落盘的事件
+                    log.append({"type": "crash_injected", "stage": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    err = {"type": "error", "message": f"{type(exc).__name__}: {exc}"}
+                    log.append(err)
+                    yield _sse(err)
+        finally:
+            # 运行结束（含客户端断开）后回收锁，避免字典无限增长
+            if _run_locks.get(run_id) is lock and not lock.locked():
+                _run_locks.pop(run_id, None)
 
     return StreamingResponse(
         generate(), media_type="text/event-stream", headers=SSE_HEADERS

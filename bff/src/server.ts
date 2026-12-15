@@ -1,17 +1,11 @@
 // BFF 入口：认证、限流、代理、健康检查。
-import { existsSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import './env.js'
 import cors from '@fastify/cors'
 import multipart from '@fastify/multipart'
 import rateLimit from '@fastify/rate-limit'
 import Fastify from 'fastify'
 import { registerAuthRoutes } from './auth.js'
 import { registerProxyRoutes } from './proxy.js'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const envFile = resolve(here, '../.env')
-if (existsSync(envFile)) process.loadEnvFile(envFile)
 
 const AGENT_URL = process.env.AGENT_SERVICE_URL || 'http://127.0.0.1:8000'
 const PORT = Number(process.env.PORT ?? 8080)

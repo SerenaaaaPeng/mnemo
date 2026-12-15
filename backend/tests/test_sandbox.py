@@ -55,3 +55,8 @@ def test_timeout_kills_process():
 def test_artifact_path_traversal_rejected():
     assert artifact_path("pytest_normal", "../../../.env") is None
     assert artifact_path("pytest_normal", "..\\..\\.env") is None
+
+
+def test_blocks_chr_bypass():
+    issues = validate_code("import pandas as pd\npd.read_csv('C' + chr(92) + 'x')")
+    assert any("chr" in issue for issue in issues)

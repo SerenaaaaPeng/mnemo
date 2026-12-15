@@ -37,6 +37,8 @@ ALLOWED_IMPORTS = {
 BLOCKED_CALLS = {
     "eval", "exec", "compile", "__import__", "open", "input", "breakpoint",
     "globals", "locals", "vars", "getattr", "setattr", "delattr", "type",
+    # 降低字符串拼接绕过路径检查的空间（沙箱仍不是强安全边界）
+    "chr", "bytes", "bytearray", "memoryview", "to_bytes",
 }
 
 # 禁止出现的名字

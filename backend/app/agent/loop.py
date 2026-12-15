@@ -51,6 +51,20 @@ def latest_todos(events: list[dict]) -> list[dict]:
     return todos
 
 
+def apply_update_todo(todos: list[dict], call_name: str, result: str) -> tuple[list[dict], bool]:
+    """update_todo 工具执行后解析出新待办；其他工具原样返回。"""
+    if call_name != "update_todo":
+        return todos, False
+    try:
+        payload = json.loads(result)
+    except json.JSONDecodeError:
+        return todos, False
+    new_todos = payload.get("todos")
+    if isinstance(new_todos, list):
+        return new_todos, True
+    return todos, False
+
+
 def build_system_prompt(memory_text: str = "") -> str:
     if not memory_text:
         return SYSTEM_PROMPT
@@ -109,6 +123,8 @@ def rebuild_state(
                 {"role": "tool", "tool_call_id": event["id"], "content": event["result"]}
             )
             pending = [c for c in pending if c["id"] != event["id"]]
+        elif kind == "user_nudge":
+            messages.append({"role": "user", "content": event.get("text", "")})
         elif kind == "run_finished":
             finished = True
 
@@ -192,6 +208,10 @@ async def _run_real(
         yield {"type": "tool_result", "id": call["id"], "name": call["name"],
                "result": result, "resumed": True}
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+
+        todos, changed = apply_update_todo(todos, call["name"], result)
+        if changed:
+            yield {"type": "todo_updated", "todos": todos}
 
     for step in range(settings.max_steps):
         text_parts: list[str] = []
@@ -277,12 +297,9 @@ async def _run_real(
             if pending_todos and nudges < 1:
                 nudges += 1
                 titles = "；".join(t["title"] for t in pending_todos)
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": f"[系统] 还有未完成的待办：{titles}。请继续完成，或明确说明无法完成的原因。",
-                    }
-                )
+                nudge = f"[系统] 还有未完成的待办：{titles}。请继续完成，或明确说明无法完成的原因。"
+                messages.append({"role": "user", "content": nudge})
+                yield {"type": "user_nudge", "text": nudge}
                 yield {
                     "type": "verification_retry",
                     "pending": [t["title"] for t in pending_todos],
@@ -335,14 +352,9 @@ async def _run_real(
             _maybe_crash("after_tool_result", crash_stage)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
-            if call["name"] == "update_todo":
-                try:
-                    payload = json.loads(result)
-                except json.JSONDecodeError:
-                    payload = {}
-                if isinstance(payload.get("todos"), list):
-                    todos = payload["todos"]
-                    yield {"type": "todo_updated", "todos": todos}
+            todos, changed = apply_update_todo(todos, call["name"], result)
+            if changed:
+                yield {"type": "todo_updated", "todos": todos}
 
     pending_todos = [t for t in todos if t.get("status") != "done"]
     yield {

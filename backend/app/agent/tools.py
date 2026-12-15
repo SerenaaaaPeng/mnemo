@@ -312,10 +312,20 @@ def _sanitize(text: str) -> str:
     return "".join(cleaned)
 
 
+def _clamp_top_k(value) -> int:
+    try:
+        k = int(value)
+    except (TypeError, ValueError):
+        return 5
+    return max(1, min(10, k))
+
+
 def search_documents_tool(query: str, user_id: str, top_k: int = 5) -> str:
     """检索知识库，结果按编号返回，方便模型写引用。"""
     from ..config import settings
     from ..rag.pipeline import search
+
+    top_k = _clamp_top_k(top_k)
 
     if not user_id:
         return json.dumps({"error": "缺少用户身份，无法检索知识库"}, ensure_ascii=False)
@@ -445,7 +455,7 @@ def execute_tool(
             )
         if name == "search_documents":
             return search_documents_tool(
-                arguments.get("query", ""), user_id, int(arguments.get("top_k", 5))
+                arguments.get("query", ""), user_id, arguments.get("top_k", 5)
             )
         if name == "remember":
             return remember_tool(

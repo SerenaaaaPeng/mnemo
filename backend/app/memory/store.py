@@ -106,10 +106,13 @@ class MemoryStore:
 
 _stores: dict[str, MemoryStore] = {}
 _stores_lock = threading.Lock()
+MAX_CACHED_STORES = 256
 
 
 def get_store(user_id: str) -> MemoryStore:
     with _stores_lock:
         if user_id not in _stores:
+            if len(_stores) >= MAX_CACHED_STORES:
+                _stores.pop(next(iter(_stores)))
             _stores[user_id] = MemoryStore(user_id)
         return _stores[user_id]

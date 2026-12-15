@@ -35,5 +35,15 @@ class RunLog:
         path = run_file(run_id)
         if not path.exists():
             return []
+        events: list[dict[str, Any]] = []
         with path.open("r", encoding="utf-8") as f:
-            return [json.loads(line) for line in f if line.strip()]
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    # 进程在写入中途崩溃可能留下半行；跳过坏行，保留其余事件
+                    continue
+        return events

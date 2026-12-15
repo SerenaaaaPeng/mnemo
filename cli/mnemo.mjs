@@ -36,6 +36,7 @@ function authHeaders(config) {
 async function api(config, path, options = {}) {
   const response = await fetch(`${config.base}${path}`, {
     ...options,
+    signal: options.signal ?? AbortSignal.timeout(30_000),
     headers: { ...authHeaders(config), ...(options.headers || {}) },
   })
   const text = await response.text()
@@ -166,7 +167,11 @@ async function upload(config, filePath) {
   const content = await readFile(filePath)
   const form = new FormData()
   form.append('file', new Blob([content]), basename(filePath))
-  const data = await api(config, '/api/kb/documents', { method: 'POST', body: form })
+  const data = await api(config, '/api/kb/documents', {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(120_000),
+  })
   console.log(green(`✓ 已上传 ${data.name}：${data.chunks} 个片段`))
 }
 

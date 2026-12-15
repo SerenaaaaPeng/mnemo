@@ -83,3 +83,30 @@ def test_multiple_turns_preserve_order():
     roles = [m["role"] for m in messages]
     assert roles == ["system", "user", "assistant", "tool", "assistant"]
     assert finished is True
+
+
+def test_apply_update_todo():
+    import json
+
+    from app.agent.loop import apply_update_todo
+
+    todos, changed = apply_update_todo(
+        [], "update_todo", json.dumps({"todos": [{"title": "a", "status": "done"}]})
+    )
+    assert changed is True
+    assert todos[0]["title"] == "a"
+
+    same, changed = apply_update_todo(todos, "run_python", "{}")
+    assert changed is False
+    assert same is todos
+
+
+def test_rebuild_user_nudge():
+    events = [
+        {"type": "task_created"},
+        assistant_message(content="开始"),
+        {"type": "user_nudge", "text": "还有未完成的待办：A"},
+        assistant_message(content="完成"),
+    ]
+    messages, _, _ = rebuild_state("hi", events)
+    assert any(m["role"] == "user" and "还有未完成的待办" in (m.get("content") or "") for m in messages)

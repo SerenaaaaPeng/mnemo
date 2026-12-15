@@ -96,3 +96,19 @@ def test_real_agent_signature_unchanged():
 
     params = inspect.signature(real_run_agent).parameters
     assert {"message", "run_id", "user_id", "resume", "crash_stage"} <= set(params)
+
+
+def test_runlog_read_skips_corrupted_line():
+    import uuid
+
+    from app.events import RunLog
+
+    run_id = f"pytest_badline_{uuid.uuid4().hex[:6]}"
+    log = RunLog(run_id)
+    log.append({"type": "task_created", "message": "ok"})
+    with log.path.open("a", encoding="utf-8") as f:
+        f.write('{"type": "assistant_token", "text": "半行\n')
+    events = RunLog.read(run_id)
+    assert len(events) == 1
+    assert events[0]["type"] == "task_created"
+    log.path.unlink(missing_ok=True)
