@@ -14,8 +14,16 @@ from starlette.concurrency import run_in_threadpool
 from .agent.loop import InjectedCrash, run_agent
 from .config import settings
 from .events import RunLog
+from .ids import is_valid_id
 from .rag import pipeline as kb
 from .sandbox.executor import artifact_path, save_workspace_bytes
+
+
+def _check_run_id(run_id: str) -> str:
+    """路径参数里的 run_id 先做格式校验，防止 ../ 穿越出 data/。"""
+    if not is_valid_id(run_id):
+        raise HTTPException(status_code=404, detail="run 不存在")
+    return run_id
 
 # 同一个 run 不允许被并发执行（两个标签页同时连 stream 会重复跑工具）
 _run_locks: dict[str, asyncio.Lock] = {}
@@ -57,11 +65,14 @@ def create_task(body: TaskIn, request: Request) -> dict:
     用户身份由 BFF 通过 X-User-Id 传入；本服务不直接对外，只信任 BFF。
     """
     run_id = uuid.uuid4().hex[:12]
+    user_id = request.headers.get("x-user-id", "")
+    if user_id and not is_valid_id(user_id):
+        raise HTTPException(status_code=400, detail="非法的用户标识")
     RunLog(run_id).append(
         {
             "type": "task_created",
             "message": body.message,
-            "user_id": request.headers.get("x-user-id", ""),
+            "user_id": user_id,
         }
     )
     return {"run_id": run_id}
@@ -69,6 +80,7 @@ def create_task(body: TaskIn, request: Request) -> dict:
 
 @app.get("/api/runs/{run_id}/stream")
 async def stream_run(run_id: str, request: Request) -> StreamingResponse:
+    _check_run_id(run_id)
     events = RunLog.read(run_id)
     task = next((e for e in events if e.get("type") == "task_created"), None)
     if task is None:
@@ -123,6 +135,7 @@ async def stream_run(run_id: str, request: Request) -> StreamingResponse:
 
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str) -> dict:
+    _check_run_id(run_id)
     events = RunLog.read(run_id)
     if not events:
         raise HTTPException(status_code=404, detail="run 不存在")
@@ -132,6 +145,7 @@ def get_run(run_id: str) -> dict:
 @app.get("/api/runs/{run_id}/files/{filename}")
 def get_artifact(run_id: str, filename: str) -> FileResponse:
     """返回沙箱生成的产物（目前是图片）。路径经过 resolve 校验，防止穿越。"""
+    _check_run_id(run_id)
     path = artifact_path(run_id, filename)
     if path is None:
         raise HTTPException(status_code=404, detail="文件不存在")
@@ -143,6 +157,7 @@ async def upload_run_file(
     run_id: str, request: Request, file: UploadFile = File(...)
 ) -> dict:
     """把用户附件挂载到该 run 的工作区，供 Agent 的 read_file / inspect_data 使用。"""
+    _check_run_id(run_id)
     if not RunLog.read(run_id):
         raise HTTPException(status_code=404, detail="run 不存在")
     data = await file.read()
@@ -161,6 +176,8 @@ def _require_user(request: Request) -> str:
     user_id = request.headers.get("x-user-id", "")
     if not user_id:
         raise HTTPException(status_code=401, detail="缺少用户身份")
+    if not is_valid_id(user_id):
+        raise HTTPException(status_code=400, detail="非法的用户标识")
     return user_id
 
 

@@ -14,7 +14,7 @@ The name comes from Mnemosyne, the Greek goddess of memory. **墨 (ink)** stands
 |---|---|
 | Agent benchmark (24 tasks) | 24/24, 4.4 s average, P95 11.1 s, ~9.4k tokens/task |
 | Retrieval benchmark (NFCorpus, 323 test queries) | Hit@5 **66.56%** (multilingual model + hybrid retrieval) |
-| Tests | 67 pytest + 4 Playwright E2E |
+| Tests | 88 pytest + 4 Playwright E2E |
 | Reliability | All 5 crash windows resume without re-running tools |
 
 ![Mnemo UI](docs/screenshot.png)
@@ -54,7 +54,7 @@ mnemo/
 │   │   ├── memory/          # cross-session memory store
 │   │   └── rag/             # loaders, chunking, embeddings, hybrid store
 │   ├── scripts/             # benchmarks, fault injection, memory drill
-│   └── tests/               # 67 pytest tests
+│   └── tests/               # 88 pytest tests
 ├── bff/                     # Fastify + TypeScript (auth, proxy, SSE)
 ├── frontend/                # React 19 + TypeScript + Vite, Playwright E2E
 ├── cli/                     # zero-dependency Node CLI
@@ -248,7 +248,7 @@ python -m scripts.run_benchmark
 ## Tests
 
 ```bash
-cd backend && .venv/bin/python -m pytest     # 67 tests, ~50 s
+cd backend && .venv/bin/python -m pytest     # 88 tests, ~12 s
 cd frontend && npx playwright test           # 4 E2E, ~11 s (services must be running)
 ```
 

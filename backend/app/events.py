@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import Any
 
 from .config import RUNS_DIR
+from .ids import validate_id
 
 
 def run_file(run_id: str) -> Path:
-    return RUNS_DIR / f"{run_id}.jsonl"
+    return RUNS_DIR / f"{validate_id(run_id, 'run_id')}.jsonl"
 
 
 class RunLog:

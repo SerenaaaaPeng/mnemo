@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 from ..config import DATA_DIR
+from ..ids import validate_id
 
 MEMORY_ROOT = DATA_DIR / "memory"
 MEMORY_ROOT.mkdir(parents=True, exist_ok=True)
@@ -27,6 +28,7 @@ def _normalize(text: str) -> str:
 
 class MemoryStore:
     def __init__(self, user_id: str):
+        validate_id(user_id, "user_id")
         self.user_id = user_id
         self.path = MEMORY_ROOT / f"{user_id}.jsonl"
         self.lock = threading.RLock()

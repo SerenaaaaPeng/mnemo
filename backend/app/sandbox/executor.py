@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from ..config import DATA_DIR
+from ..ids import validate_id
 
 WORKSPACE_ROOT = DATA_DIR / "workspace"
 WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
@@ -200,6 +201,7 @@ def artifact_path(run_id: str, filename: str) -> Path | None:
 
 
 def workspace_dir(run_id: str) -> Path:
+    validate_id(run_id, "run_id")
     path = WORKSPACE_ROOT / run_id
     path.mkdir(parents=True, exist_ok=True)
     return path.resolve()

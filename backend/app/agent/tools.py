@@ -33,16 +33,31 @@ _OPS = {
 }
 
 
+MAX_EXPONENT = 100       # 指数上限，防止 9**9**9 把进程算死
+MAX_INT_BITS = 4096      # 结果位数上限（约 1200 位十进制）
+
+
+def _guard_size(value):
+    if isinstance(value, int) and value.bit_length() > MAX_INT_BITS:
+        raise ValueError("计算结果过大，已拒绝")
+    return value
+
+
 def _eval_node(node: ast.AST) -> float:
     """只允许数字和四则运算，其他语法一律拒绝（杜绝 eval 注入）。"""
     if isinstance(node, ast.Expression):
         return _eval_node(node.body)
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-        return node.value
+        return _guard_size(node.value)
     if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-        return _OPS[type(node.op)](_eval_node(node.left), _eval_node(node.right))
+        left = _eval_node(node.left)
+        right = _eval_node(node.right)
+        if isinstance(node.op, ast.Pow) and isinstance(right, (int, float)):
+            if abs(right) > MAX_EXPONENT:
+                raise ValueError(f"指数过大（上限 {MAX_EXPONENT}）")
+        return _guard_size(_OPS[type(node.op)](left, right))
     if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
-        return _OPS[type(node.op)](_eval_node(node.operand))
+        return _guard_size(_OPS[type(node.op)](_eval_node(node.operand)))
     raise ValueError(f"不支持的表达式: {ast.dump(node)}")
 
 

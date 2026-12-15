@@ -182,8 +182,12 @@ async def _run_real(
 
     # 先补跑「事件里已有 call、但没有 result」的工具（崩溃窗口 2/3）
     for call in pending:
-        result = execute_tool(
-            call["name"], _parse_args(call.get("arguments", "")), run_id, user_id
+        result = await asyncio.to_thread(
+            execute_tool,
+            call["name"],
+            _parse_args(call.get("arguments", "")),
+            run_id,
+            user_id,
         )
         yield {"type": "tool_result", "id": call["id"], "name": call["name"],
                "result": result, "resumed": True}
@@ -313,9 +317,11 @@ async def _run_real(
                 )
             )
         else:
-            results = [
-                execute_tool(call["name"], args, run_id, user_id) for call, args in parsed
-            ]
+            results = []
+            for call, args in parsed:
+                results.append(
+                    await asyncio.to_thread(execute_tool, call["name"], args, run_id, user_id)
+                )
         wall_ms = int((time.perf_counter() - started) * 1000)
         yield {
             "type": "tools_executed",

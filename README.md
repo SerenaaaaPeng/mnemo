@@ -14,7 +14,7 @@
 |---|---|
 | Agent Benchmark（24 任务） | 24/24，平均 4.4 s，P95 11.1 s，约 9.4k tokens/任务 |
 | 检索评测（NFCorpus 323 条 test） | Hit@5 **66.56%**（多语言模型 + 混合检索） |
-| 测试 | 67 个 pytest + 4 个 Playwright E2E |
+| 测试 | 88 个 pytest + 4 个 Playwright E2E |
 | 可靠性 | 5 个崩溃窗口全部可续跑，工具不重复执行 |
 
 ![墨记 Mnemo 界面](docs/screenshot.png)
@@ -62,7 +62,7 @@ mnemo/
 │   │       ├── store.py     # 向量 + BM25 + RRF 混合检索
 │   │       └── pipeline.py  # 入库 / 列表 / 删除 / 检索
 │   ├── scripts/             # 评测、故障注入、记忆演练
-│   └── tests/               # 67 个 pytest
+│   └── tests/               # 88 个 pytest
 ├── bff/                     # Node + Fastify + TypeScript
 │   └── src/
 │       ├── server.ts        # CORS、限流、统一错误格式
@@ -316,7 +316,7 @@ python -m scripts.run_benchmark
 ## 测试
 
 ```bash
-cd backend && .venv/Scripts/python -m pytest     # 67 个，约 50 秒
+cd backend && .venv/Scripts/python -m pytest     # 88 个，约 12 秒
 cd frontend && npx playwright test                # 4 个，约 11 秒（需三个服务已启动）
 ```
 

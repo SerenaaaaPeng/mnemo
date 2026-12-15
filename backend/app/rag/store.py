@@ -19,6 +19,7 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 
 from ..config import DATA_DIR
+from ..ids import validate_id
 from .embedder import MODEL_NAME, embed_query, embed_texts
 
 KB_ROOT = DATA_DIR / "kb"
@@ -32,6 +33,7 @@ def _tokenize(text: str) -> list[str]:
 
 class KBIndex:
     def __init__(self, user_id: str):
+        validate_id(user_id, "user_id")
         self.user_id = user_id
         self.dir = KB_ROOT / user_id
         self.dir.mkdir(parents=True, exist_ok=True)
